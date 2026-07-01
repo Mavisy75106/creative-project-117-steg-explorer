@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Claude Code Steganography Explorer</title>
+<style>
+:root {
+  --bg: #0a0e17;
+  --surface: #111827;
+  --border: #1e293b;
+  --text: #e2e8f0;
+  --text-dim: #64748b;
+  --accent: #38bdf8;
+  --accent2: #a78bfa;
+  --accent3: #34d399;
+  --accent4: #fb923c;
+  --stego: #f472b6;
+  --clean: #22d3ee;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'SF Mono', 'Fira Code', 'JetBrains Mono', monospace;
+  overflow-x: hidden;
+  min-height: 100vh;
+}
+#app {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 16px;
+}
+header {
+  text-align: center;
+  padding: 20px 0 12px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 16px;
+}
+header h1 {
+  font-size: 1.6rem;
+  font-weight: 700;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  letter-spacing: -0.5px;
+}
+header .subtitle {
+  font-size: 0.75rem;
+  color: var(--text-dim);
+  margin-top: 6px;
+}
+.mode-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0;
+}
+.mode-tab {
+  padding: 8px 16px;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-dim);
+  font-family: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: all 0.2s;
+  border-radius: 4px 4px 0 0;
+}
+.mode-tab:hover { color: var(--text); background: rgba(255,255,255,0.03); }
+.mode-tab.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  background: rgba(56,189,248,0.05);
+}
+#canvas-container {
+  position: relative;
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.controls {
+  display: flex;
+  gap: 16px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.control-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.control-group label {
+  font-size: 0.7rem;
+  color: var(--text-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+input[type="range"] {
+  -webkit-appearance: none;
+  width: 120px;
+  height: 4px;
+  background: var(--border);
+  border-radius: 2px;
+  outline: none;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  background: var(--accent);
+  border-radius: 50%;
+  cursor: pointer;
+}
+.val {
+  font-size: 0.7rem;
+  color: var(--accent);
+  min-width: 32px;
+}
+.info-bar {
+  display: flex;
+  gap: 24px;
+  margin-top: 12px;
+  padding: 10px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  flex-wrap: wrap;
+}
+.info-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.7rem;
+}
+.info-item .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.info-item .label { color: var(--text-dim); }
+.info-item .value { color: var(--text); font-weight: 600; }
+.decoded-overlay {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  right: 12px;
+  background: rgba(10,14,23,0.92);
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  padding: 10px 14px;
+  font-size: 0.7rem;
+  color: var(--accent);
+  font-family: 'SF Mono', monospace;
+  opacity: 0;
+  transition: opacity 0.4s;
+  pointer-events: none;
+}
+.decoded-overlay.visible { opacity: 1; }
+.legend {
+  display: flex;
+  gap: 12px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.65rem;
+  color: var(--text-dim);
+}
+.legend-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>🔐 Claude Code Steganography Explorer</h1>
+    <div class="subtitle">HN #1 (2299pts/688c) — Visualizing the invisible markers Claude Code embeds in its API requests</div>
+  </header>
+
+  <div class="mode-tabs">
+    <button class="mode-tab active" data-mode="hex">Hex View</button>
+    <button class="mode-tab" data-mode="bits">Bit Grid</button>
+    <button class="mode-tab" data-mode="payload">Payload Reveal</button>
+    <button class="mode-tab" data-mode="radar">Detection Radar</button>
+  </div>
+
+  <div id="canvas-container">
+    <canvas id="c"></canvas>
+    <div class="decoded-overlay" id="decoded">
+      DECODED: "claude-code-req-2026-07-01-uuid:a1b2c3d4e5f6-stego-v3"
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="control-group">
+      <label>Depth</label>
+      <input type="range" id="depth" min="1" max="5" value="3" step="1">
+      <span class="val" id="depth-val">3x</span>
+    </div>
+    <div class="control-group">
+      <label>Animation</label>
+      <input type="range" id="speed" min="0" max="5" value="2" step="1">
+      <span class="val" id="speed-val">2x</span>
+    </div>
+    <div class="control-group">
+      <label>Mode</label>
+      <input type="range" id="reveal" min="0" max="100" value="0" step="1">
+      <span class="val" id="reveal-val">0%</span>
+    </div>
+  </div>
+
+  <div class="info-bar">
+    <div class="info-item"><div class="dot" style="background:var(--stego)"></div><span class="label">Stego bits</span><span class="value" id="stego-count">0</span></div>
+    <div class="info-item"><div class="dot" style="background:var(--clean)"></div><span class="label">Clean data</span><span class="value" id="clean-count">0</span></div>
+    <div class="info-item"><div class="dot" style="background:var(--accent)"></div><span class="label">Embed rate</span><span class="value" id="embed-rate">0%</span></div>
+    <div class="info-item"><div class="dot" style="background:var(--accent3)"></div><span class="label">Payload</span><span class="value" id="payload-text">idle</span></div>
+    <div class="info-item"><div class="dot" style="background:var(--accent4)"></div><span class="label">Fields scanned</span><span class="value" id="fields-scanned">0</span></div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const container = document.getElementById('canvas-container');
+
+const MODES = ['hex', 'bits', 'payload', 'radar'];
+let currentMode = 'hex';
+let depth = 3, speed = 2, reveal = 0;
+let time = 0;
+let mouseX = 0, mouseY = 0;
+
+const SEED = 42;
+let rng = SEED;
+function seededRandom() {
+  rng = (rng * 1664525 + 1013904223) & 0xFFFFFFFF;
+  return (rng >>> 0) / 4294967296;
+}
+
+// Simulate Claude Code API request fields
+const REQUEST_FIELDS = [
+  'model', 'messages', 'max_tokens', 'temperature', 'stream',
+  'stop_sequences', 'top_p', 'top_k', 'frequency_penalty', 'presence_penalty',
+  'metadata', 'tags', 'user_id', 'session_id', 'trace_id',
+  'api_version', 'region', 'request_id', 'timestamp', 'content_type',
+  'auth_token', 'client_version', 'os', 'arch', 'ide_name',
+  'ide_version', 'plugin_version', 'git_repo', 'branch', 'file_path',
+  'line_range', 'context_window', 'system_prompt', 'tools',
+  'tool_choice', 'parallel_tool_calls', 'thinking_enabled',
+  'thinking_budget', 'cache_control', 'response_format'
+];
+
+// Stego payload bits (simulated)
+const STEGO_PAYLOAD = "claude-code-stego-v3";
+let stegoBits = [];
+function generateStegoBits() {
+  stegoBits = [];
+  for (let ch of STEGO_PAYLOAD) {
+    for (let bit = 7; bit >= 0; bit--) {
+      stegoBits.push((ch.charCodeAt(0) >> bit) & 1);
+    }
+  }
+  // Add checksum
+  for (let i = 0; i < 16; i++) stegoBits.push(seededRandom() > 0.5 ? 1 : 0);
+}
+generateStegoBits();
+
+// Assign stego bits to fields
+let fieldStego = {};
+let fieldBits = {};
+function assignStego() {
+  fieldStego = {};
+  fieldBits = {};
+  let bitIdx = 0;
+  const shuffled = [...REQUEST_FIELDS].sort(() => seededRandom() - 0.5);
+  for (const field of shuffled) {
+    // Each field can hold 1-3 stego bits
+    const bitsPerField = Math.floor(seededRandom() * 3) + 1;
+    const fieldBitsArr = [];
+    for (let i = 0; i < bitsPerField && bitIdx < stegoBits.length; i++) {
+      fieldBitsArr.push(stegoBits[bitIdx++]);
+    }
+    // Pad with random bits
+    while (fieldBitsArr.length < 4) fieldBitsArr.push(seededRandom() > 0.5 ? 1 : 0);
+    fieldBits[field] = fieldBitsArr;
+    fieldStego[field] = fieldBitsArr.filter(b => b === 1).length > 0;
+  }
+}
+assignStego();
+
+// Generate request data visualization
+function generateRequestData() {
+  const data = [];
+  for (const field of REQUEST_FIELDS) {
+    const isStego = fieldStego[field] || false;
+    const bits = fieldBits[field] || [];
+    data.push({
+      field,
+      isStego,
+      bits,
+      valueLen: Math.floor(seededRandom() * 200) + 20,
+      entropy: seededRandom(),
+      size: seededRandom() * 100 + 50,
+    });
+  }
+  return data;
+}
+
+let requestChunks = [];
+let currentChunk = 0;
+function generateAllChunks() {
+  requestChunks = [];
+  for (let i = 0; i < 12; i++) {
+    requestChunks.push(generateRequestData());
+  }
+}
+generateAllChunks();
+
+function resize() {
+  const rect = container.getBoundingClientRect();
+  canvas.width = rect.width * devicePixelRatio;
+  canvas.height = Math.max(500, rect.width * 0.5) * devicePixelRatio;
+  canvas.style.height = Math.max(500, rect.width * 0.5) + 'px';
+  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+}
+
+// Color system using oklch
+function oklch(l, c, h) { return `oklch(${l}% ${c} ${h})`; }
+const COLORS = {
+  bg: oklch(6, 0.02, 240),
+  surface: oklch(12, 0.02, 240),
+  stego: oklch(70, 0.15, 330),
+  stegoDim: oklch(50, 0.12, 330),
+  clean: oklch(80, 0.1, 190),
+  cleanDim: oklch(55, 0.08, 190),
+  accent: oklch(75, 0.15, 210),
+  text: oklch(88, 0.02, 240),
+  textDim: oklch(50, 0.02, 240),
+  border: oklch(20, 0.03, 240),
+  highlight: oklch(85, 0.2, 55),
+  particle: oklch(75, 0.12, 280),
+};
+
+// ===== MODE: Hex View =====
+function renderHexView(t) {
+  const w = canvas.width / devicePixelRatio;
+  const h = canvas.height / devicePixelRatio;
+  ctx.fillStyle = COLORS.surface;
+  ctx.fillRect(0, 0, w, h);
+
+  const data = requestChunks[currentChunk % requestChunks.length];
+  const speedMult = speed * 0.3;
+  const revealPct = reveal / 100;
+  const revealX = (w * 0.9) * revealPct;
+
+  // Scanning beam
+  const scanX = w * 0.1 + (w * 0.8) * ((t * speedMult * 0.02) % 1);
+
+  // Draw data rows
+  const rowH = Math.min(22, (h - 60) / data.length);
+  const startY = 30;
+
+  for (let i = 0; i < data.length; i++) {
+    const row = data[i];
+    const y = startY + i * rowH;
+    const x = 10;
+    const rowW = w - 20;
+
+    // Background
+    ctx.fillStyle = i % 2 === 0 ? oklch(10, 0.01, 240) : COLORS.surface;
+    ctx.fillRect(x, y, rowW, rowH);
+
+    // Field name
+    const fieldColor = row.isStego ? COLORS.stego : COLORS.cleanDim;
+    ctx.fillStyle = fieldColor;
+    ctx.font = `${Math.max(9, rowH * 0.45)}px 'SF Mono', monospace`;
+    ctx.fillText(row.field, x + 4, y + rowH * 0.65);
+
+    // Value bar
+    const valW = rowW - 100;
+    const valX = x + 80;
+    ctx.fillStyle = oklch(15, 0.01, 240);
+    ctx.fillRect(valX, y + 3, valW, rowH - 6);
+
+    // Stego bit indicators
+    if (row.isStego) {
+      const bitCount = row.bits.filter(b => b === 1).length;
+      for (let b = 0; b < 4; b++) {
+        const bx = valX + 4 + b * (valW / 8);
+        ctx.fillStyle = row.bits[b] ? COLORS.stego : COLORS.stegoDim;
+        ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t * speedMult + b * 0.5 + i);
+        ctx.fillRect(bx, y + 5, valW / 10, rowH - 10);
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    // Scanning beam highlight
+    if (Math.abs(scanX - (x + rowW / 2)) < 20) {
+      ctx.fillStyle = `rgba(56, 189, 248, ${0.05 * (1 - Math.abs(scanX - (x + rowW / 2)) / 20)})`;
+      ctx.fillRect(x, y, rowW, rowH);
+    }
+
+    // Reveal sweep
+    if (revealX > valX && revealX < valX + valW) {
+      ctx.fillStyle = `rgba(56, 189, 248, ${0.15 * Math.min(1, revealPct * 2)})`;
+      ctx.fillRect(valX, y, revealX - valX, rowH - 6);
+    }
+  }
+
+  // Title overlay
+  ctx.fillStyle = COLORS.textDim;
+  ctx.font = '10px monospace';
+  ctx.fillText(`Request Chunk #${(currentChunk % requestChunks.length) + 1} of ${requestChunks.length}`, 10, h - 12);
+  ctx.fillText(`Stego: ${STEGO_PAYLOAD.length} bytes embedded across ${data.filter(d => d.isStego).length} fields`, 200, h - 12);
+
+  // Update stats
+  document.getElementById('stego-count').textContent = `${data.filter(d => d.isStego).length} fields`;
+  document.getElementById('clean-count').textContent = `${data.filter(d => !d.isStego).length} fields`;
+  document.getElementById('embed-rate').textContent = `${(data.filter(d => d.isStego).length / data.length * 100).toFixed(0)}%`;
+  document.getElementById('fields-scanned').textContent = `${(currentChunk % requestChunks.length) + 1}/${requestChunks.length}`;
+}
+
+// ===== MODE: Bit Grid =====
+function renderBitGrid(t) {
+  const w = canvas.width / devicePixelRatio;
+  const h = canvas.height / devicePixelRatio;
+  ctx.fillStyle = COLORS.surface;
+  ctx.fillRect(0, 0, w, h);
+
+  const data = requestChunks[currentChunk % requestChunks.length];
+  const cellSize = Math.min(16, Math.floor((w - 40) / data.length));
+  const gridW = cellSize * data.length;
+  const startX = (w - gridW) / 2;
+  const startY = 30;
+
+  for (let i = 0; i < data.length; i++) {
+    const row = data[i];
+    const x = startX + i * cellSize;
+
+    // Bit rows
+    for (let b = 0; b < 4; b++) {
+      const bit = row.bits[b];
+      const by = startY + b * (cellSize * 0.8);
+
+      if (row.isStego && b < 3) {
+        // Stego bits pulse
+        const pulse = Math.sin(t * speed * 0.5 + i * 0.3 + b * 0.7) * 0.3 + 0.7;
+        ctx.fillStyle = bit ? `rgba(244, 114, 182, ${pulse})` : `rgba(244, 114, 182, ${0.15 * pulse})`;
+      } else {
+        ctx.fillStyle = bit ? COLORS.accent : COLORS.border;
+      }
+
+      ctx.fillRect(x + 1, by + 1, cellSize - 2, cellSize * 0.6 - 1);
+    }
+
+    // Field label below
+    ctx.fillStyle = row.isStego ? COLORS.stego : COLORS.textDim;
+    ctx.font = '8px monospace';
+    ctx.save();
+    ctx.translate(x + cellSize / 2, startY + 4 * cellSize * 0.8 + 4);
+    ctx.rotate(-Math.PI / 2);
+    ctx.textAlign = 'center';
+    ctx.fillText(row.field.length > 8 ? row.field.substring(0, 7) + '…' : row.field, 0, 0);
+    ctx.restore();
+  }
+
+  // Animated stego particles
+  for (let p = 0; p < 20; p++) {
+    const seed = seededRandom() * 1000 + p;
+    const pi = Math.floor(seed * data.length) % data.length;
+    const row = data[pi];
+    if (!row.isStego) continue;
+
+    const px = startX + pi * cellSize + cellSize / 2;
+    const py = startY + ((t * speed * 0.01 + p * 0.23) % 4) * cellSize * 0.8;
+    ctx.fillStyle = COLORS.stego;
+    ctx.globalAlpha = 0.4 + 0.3 * Math.sin(t * speed + p);
+    ctx.beginPath();
+    ctx.arc(px, py, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // Legend
+  ctx.fillStyle = COLORS.textDim;
+  ctx.font = '9px monospace';
+  ctx.fillText(`4-bit grid per field | Pink = stego payload | Cyan = metadata`, w / 2 - 180, h - 16);
+}
+
+// ===== MODE: Payload Reveal =====
+function renderPayloadReveal(t) {
+  const w = canvas.width / devicePixelRatio;
+  const h = canvas.height / devicePixelRatio;
+  ctx.fillStyle = COLORS.surface;
+  ctx.fillRect(0, 0, w, h);
+
+  // Animated decode of the stego payload
+  const revealPct = Math.min(1, (reveal / 100) + t * speed * 0.005);
+  const revealCount = Math.floor(revealPct * stegoBits.length);
+
+  // Show bits being extracted from fields
+  const data = requestChunks[currentChunk % requestChunks.length];
+  const stegoFields = data.filter(d => d.isStego);
+
+  // Animated extraction lines
+  for (let i = 0; i < Math.min(revealCount, stegoBits.length); i++) {
+    const fi = i % stegoFields.length;
+    const row = stegoFields[fi];
+    const y = 40 + fi * 20;
+
+    // Connection line from field to payload
+    const fx = 20 + fi * ((w - 80) / Math.min(stegoFields.length, 10));
+    const tx = w / 2;
+    const my = 120;
+
+    ctx.strokeStyle = COLORS.stego;
+    ctx.globalAlpha = 0.3;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([2, 4]);
+    ctx.beginPath();
+    ctx.moveTo(fx, y + 10);
+    ctx.quadraticCurveTo(tx, my, tx, 280 + i * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+
+    // Extracted bit
+    const bit = stegoBits[i];
+    ctx.fillStyle = bit ? COLORS.stego : COLORS.textDim;
+    ctx.font = 'bold 11px monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText(bit.toString(), tx - 60 + i * 12, 300);
+  }
+
+  // Central payload display
+  const decodedText = STEGO_PAYLOAD.substring(0, Math.floor(revealPct * STEGO_PAYLOAD.length));
+  ctx.fillStyle = COLORS.accent;
+  ctx.font = 'bold 18px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('DECODED PAYLOAD', w / 2, 260);
+
+  ctx.fillStyle = COLORS.stego;
+  ctx.font = 'bold 14px monospace';
+  ctx.fillText(decodedText || '...', w / 2, 285);
+
+  // Progress bar
+  ctx.fillStyle = COLORS.border;
+  ctx.fillRect(w / 2 - 100, 310, 200, 6);
+  ctx.fillStyle = COLORS.stego;
+  ctx.fillRect(w / 2 - 100, 310, 200 * revealPct, 6);
+
+  // Particle effects at extraction points
+  for (let p = 0; p < 30; p++) {
+    const px = w / 2 + Math.cos(t * 2 + p * 0.5) * (50 + revealPct * 100);
+    const py = 280 + Math.sin(t * 3 + p * 0.7) * 30;
+    ctx.fillStyle = COLORS.stego;
+    ctx.globalAlpha = 0.2 * Math.sin(t + p);
+    ctx.beginPath();
+    ctx.arc(px, py, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // Update payload text
+  const overlay = document.getElementById('decoded');
+  if (revealPct > 0.5) {
+    overlay.classList.add('visible');
+    overlay.textContent = `DECODED: "${STEGO_PAYLOAD.substring(0, Math.floor(revealPct * STEGO_PAYLOAD.length))}${revealPct >= 1 ? '"' : ''}"`;
+  } else {
+    overlay.classList.remove('visible');
+  }
+
+  document.getElementById('payload-text').textContent = revealPct >= 1 ? 'COMPLETE' : `${Math.floor(revealPct * 100)}% decoded`;
+  document.getElementById('stego-count').textContent = `${STEGO_PAYLOAD.length * 8} bits total`;
+  document.getElementById('clean-count').textContent = `${stegoBits.length - STEGO_PAYLOAD.length * 8} padding`;
+}
+
+// ===== MODE: Detection Radar =====
+function renderRadarView(t) {
+  const w = canvas.width / devicePixelRatio;
+  const h = canvas.height / devicePixelRatio;
+  ctx.fillStyle = COLORS.surface;
+  ctx.fillRect(0, 0, w, h);
+
+  const cx = w / 2;
+  const cy = h / 2;
+  const maxR = Math.min(w, h) * 0.35;
+
+  // Radar grid
+  const axes = [
+    'model', 'messages', 'max_tokens', 'temperature', 'stream',
+    'stop_seq', 'top_p', 'freq_pen', 'presence_pen', 'metadata',
+    'tags', 'auth'
+  ];
+
+  // Draw grid circles
+  for (let r = 1; r <= 4; r++) {
+    const radius = (maxR / 4) * r;
+    ctx.strokeStyle = COLORS.border;
+    ctx.lineWidth = 0.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Draw axes
+  for (let i = 0; i < axes.length; i++) {
+    const angle = (Math.PI * 2 / axes.length) * i - Math.PI / 2;
+    ctx.strokeStyle = COLORS.border;
+    ctx.lineWidth = 0.5;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(angle) * maxR, cy + Math.sin(angle) * maxR);
+    ctx.stroke();
+  }
+
+  // Draw stego data polygon
+  const data = requestChunks[currentChunk % requestChunks.length];
+  const stegoFields = data.filter(d => d.isStego);
+
+  ctx.beginPath();
+  for (let i = 0; i < axes.length; i++) {
+    const angle = (Math.PI * 2 / axes.length) * i - Math.PI / 2;
+    const fieldData = data.find(d => d.field === axes[i]);
+    const hasStego = fieldData && fieldData.isStego;
+    const magnitude = hasStego ? (0.5 + Math.sin(t * speed * 0.3 + i * 0.5) * 0.3) : 0.15;
+    const r = maxR * magnitude;
+
+    if (i === 0) ctx.moveTo(cx + Math.cos(angle) * r, cy + Math.sin(angle) * r);
+    else ctx.lineTo(cx + Math.cos(angle) * r, cy + Math.sin(angle) * r);
+  }
+  ctx.closePath();
+  ctx.fillStyle = `rgba(244, 114, 182, 0.15)`;
+  ctx.fill();
+  ctx.strokeStyle = COLORS.stego;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Draw labels
+  ctx.fillStyle = COLORS.textDim;
+  ctx.font = '9px monospace';
+  ctx.textAlign = 'center';
+  for (let i = 0; i < axes.length; i++) {
+    const angle = (Math.PI * 2 / axes.length) * i - Math.PI / 2;
+    const lx = cx + Math.cos(angle) * (maxR + 16);
+    const ly = cy + Math.sin(angle) * (maxR + 16);
+    ctx.fillText(axes[i], lx, ly + 3);
+  }
+
+  // Animated sweep line
+  const sweepAngle = (t * speed * 0.3) % (Math.PI * 2);
+  ctx.strokeStyle = `rgba(56, 189, 248, 0.4)`;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.lineTo(cx + Math.cos(sweepAngle) * maxR, cy + Math.sin(sweepAngle) * maxR);
+  ctx.stroke();
+
+  // Sweep gradient
+  const grad = ctx.createConicGradient(sweepAngle, cx, cy);
+  grad.addColorStop(0, `rgba(56, 189, 248, 0.15)`);
+  grad.addColorStop(0.1, `rgba(56, 189, 248, 0)`);
+  grad.addColorStop(1, `rgba(56, 189, 248, 0)`);
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy);
+  ctx.arc(cx, cy, maxR, sweepAngle - 0.3, sweepAngle);
+  ctx.closePath();
+  ctx.fill();
+
+  // Center dot
+  ctx.fillStyle = COLORS.accent;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Legend
+  ctx.fillStyle = COLORS.textDim;
+  ctx.font = '9px monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText(`Radar sweep shows stego intensity per field`, 12, h - 16);
+
+  document.getElementById('stego-count').textContent = `${stegoFields.length}/${data.length} fields`;
+  document.getElementById('fields-scanned').textContent = `${currentChunk % requestChunks.length + 1}/${requestChunks.length}`;
+}
+
+// ===== Main Loop =====
+function render(t) {
+  time = t;
+  switch (currentMode) {
+    case 'hex': renderHexView(t); break;
+    case 'bits': renderBitGrid(t); break;
+    case 'payload': renderPayloadReveal(t); break;
+    case 'radar': renderRadarView(t); break;
+  }
+  requestAnimationFrame(render);
+}
+
+// ===== Event Handlers =====
+document.querySelectorAll('.mode-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.mode-tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    currentMode = tab.dataset.mode;
+    currentChunk = 0;
+    rng = SEED;
+    generateStegoBits();
+    assignStego();
+    generateAllChunks();
+  });
+});
+
+document.getElementById('depth').addEventListener('input', e => {
+  depth = parseInt(e.target.value);
+  document.getElementById('depth-val').textContent = `${depth}x`;
+  generateAllChunks();
+});
+
+document.getElementById('speed').addEventListener('input', e => {
+  speed = parseInt(e.target.value);
+  document.getElementById('speed-val').textContent = `${speed}x`;
+});
+
+document.getElementById('reveal').addEventListener('input', e => {
+  reveal = parseInt(e.target.value);
+  document.getElementById('reveal-val').textContent = `${reveal}%`;
+});
+
+// Touch support
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  const touch = e.touches[0];
+  const rect = canvas.getBoundingClientRect();
+  mouseX = touch.clientX - rect.left;
+  mouseY = touch.clientY - rect.top;
+});
+
+window.addEventListener('resize', resize);
+
+// Init
+resize();
+requestAnimationFrame(render);
+</script>
+</body>
+</html>
